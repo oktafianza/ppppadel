@@ -74,6 +74,12 @@ nav button.theme{display:grid;place-items:center;width:40px;height:40px;padding:
 #lb button{position:absolute;width:44px;height:44px;padding:0;background:#ffffff30;color:#fff;font-size:1.5rem}
 #lb .lb-x{top:14px;right:14px}#lb .lb-prev,#lb .lb-next{top:calc(50% - 22px)}#lb .lb-prev{left:10px}#lb .lb-next{right:10px}
 .medal{display:block;width:26px;height:35px}.mini .medal{width:21px;height:28px}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.duo h2{margin:14px 0 6px;font-size:1.5rem}
+.duo :is(th,td){padding-left:3px;padding-right:3px}.duo :is(th,td):nth-child(n+4):nth-child(-n+6){display:none}
+.duo td:nth-child(2){overflow-wrap:anywhere;line-height:1.2}
+@media(max-width:600px){.duo{gap:8px}.duo :is(th,td):nth-child(3),.duo :is(th,td):nth-child(7){display:none}
+.duo td:nth-child(1),.duo td:nth-child(2){font-size:.95rem}.duo td:last-child{font-size:1.15rem}.duo .medal{width:18px;height:24px}}
 </style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<button class="theme" type="button" aria-label="Ganti mode terang atau gelap" onclick="const r=document.documentElement,t=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=t;try{localStorage.theme=t}catch{}"><svg class="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg></button></nav><main>${body}</main>
 <dialog id="lb" aria-label="Galeri foto"><div id="track"></div>
 <button type="button" class="lb-x" aria-label="Tutup" onclick="lb.close()">✕</button>
@@ -128,9 +134,8 @@ const rankTable = (team, label) => {
   const rows = board(team);
   return rows.length ? table(['#', label, 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [medal(i), linked(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts])) : '<p>Belum ada skor. Peringkat muncul setelah pertandingan pertama.</p>';
 };
-const tab = (id, label) => `<button type="button" data-tab="${id}" aria-pressed="${id === 'solo'}" onclick="for(const b of this.parentNode.children){b.setAttribute('aria-pressed',b===this);document.getElementById(b.dataset.tab).hidden=b!==this}">${label}</button>`;
-const ranking = () => `<section class="rank"><h1>Leaderboard</h1><div class="tabs">${tab('solo', 'Individu')}${tab('team', 'Tim')}</div>
-<div id="solo">${rankTable(false, 'Pemain')}</div><div id="team" hidden>${rankTable(true, 'Tim')}</div>
+const ranking = () => `<section class="rank"><h1>Leaderboard</h1>
+<div class="duo"><div><h2>Individu</h2>${rankTable(false, 'Pemain')}</div><div><h2>Tim</h2>${rankTable(true, 'Tim')}</div></div>
 <p>Menang 3 poin, seri 1. Poin sama diurutkan dari selisih skor.</p></section>`;
 const upcoming = () => all('SELECT * FROM events WHERE done=0 ORDER BY date');
 const part = (d, o) => new Date(d + '+07:00').toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', ...o });
