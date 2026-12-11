@@ -30,7 +30,7 @@ nav button{background:none;border:2px solid #fff;color:#fff;padding:4px 10px;fon
 .tiles a{position:relative;aspect-ratio:1;overflow:hidden;background:#1550c4;color:#fff;text-decoration:none;display:flex;align-items:flex-end;padding:10px}
 .tiles img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tiles span{position:absolute;inset:0;background:linear-gradient(transparent 25%,#06102cf2)}
-.tiles div{position:relative;line-height:1.2}.tiles b{display:block;font-size:1.25rem;font-stretch:75%}
+.tiles div{position:relative;line-height:1.3}.tiles b{display:block;font-size:1.25rem;font-stretch:75%}
 *{box-sizing:border-box}body{margin:0;font:16px/1.55 Archivo,sans-serif;background:var(--bg);color:var(--ink)}
 nav{display:flex;align-items:center;gap:22px;padding:14px max(20px,calc((100% - 820px)/2));background:var(--court);border-bottom:6px solid var(--ball)}
 nav a{color:#fff;text-decoration:none;font-weight:600}nav a:first-child{margin-right:auto;font:900 italic 1.6rem Archivo,sans-serif;font-stretch:125%}
@@ -51,7 +51,17 @@ input,textarea{display:block;width:100%;padding:10px;margin:4px 0 12px;font:inhe
 .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px}.gal img{width:100%;aspect-ratio:1;object-fit:cover}
 form.inline{display:inline}form.inline button{background:#b3261e;color:#fff;padding:3px 10px}
 @media(max-width:600px){.rank :is(th,td):nth-child(n+4):nth-child(-n+6){display:none}.rank :is(th,td){padding-left:4px;padding-right:4px}.event{flex-direction:column}.date b{display:inline;font-size:2rem;margin-right:6px}}
-</style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<button type="button" onclick="const r=document.documentElement,t=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=t;try{localStorage.theme=t}catch{}">Terang / gelap</button></nav><main>${body}</main></body></html>`;
+nav button.theme{display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:#ffffff26}
+.theme svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.sun,[data-theme=dark] .moon{display:none}[data-theme=dark] .sun{display:block}
+.rank{border-radius:18px}.event{border:0;border-radius:18px;overflow:hidden;box-shadow:0 0 0 2px var(--line)}
+.btn,button{border-radius:99px}input,textarea{border-radius:12px}.gal img{border-radius:10px}
+.tiles{grid-template-columns:repeat(2,1fr);gap:14px}
+.tiles a{aspect-ratio:3/4;border-radius:18px;padding:14px}
+.tiles a.next{background:var(--ball);color:#0a1630;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:8px}
+.next .day{font-size:4rem;font-weight:850;font-stretch:65%;line-height:1}.next em{font-style:normal;font-weight:700;background:#0a1630;color:#fff;border-radius:99px;padding:6px 14px}
+@media(min-width:600px){.tiles{grid-template-columns:repeat(3,1fr)}}
+</style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<button class="theme" type="button" aria-label="Ganti mode terang atau gelap" onclick="const r=document.documentElement,t=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=t;try{localStorage.theme=t}catch{}"><svg class="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg></button></nav><main>${body}</main></body></html>`;
 
 function board() {
   const P = new Map();
@@ -90,9 +100,11 @@ const history = () => {
   return items.length ? `<div class="tiles">${items.map(e => `<a href="/history/${e.id}">${e.thumb ? `<img loading="lazy" src="/uploads/${e.thumb}" alt="">` : ''}<span></span><div><b>${esc(e.title)}</b>${part(e.date, { dateStyle: 'medium' })}</div></a>`).join('')}</div>` : '<p>Belum ada permainan yang selesai.</p>';
 };
 
+const nextCard = e => `<div class="tiles"><a class="next" href="/daftar"><div><span class="day">${part(e.date, { day: 'numeric' })}</span><br>${part(e.date, { month: 'long' })}</div><div><b>${esc(e.title)}</b><br>${part(e.date, { weekday: 'long' })}, ${part(e.date, { hour: '2-digit', minute: '2-digit' })} WIB<br>${esc(e.place)}</div><em>Daftar main</em></a></div>`;
+
 app.get('/', (req, res) => {
   const [next] = upcoming();
-  res.send(page('Beranda', ranking() + '<h2>Jadwal permainan selanjutnya</h2>' + (next ? court(next) : empty) + '<h2>History permainan</h2>' + history()));
+  res.send(page('Beranda', ranking() + '<h2>Jadwal permainan selanjutnya</h2>' + (next ? nextCard(next) : empty) + '<h2>History permainan</h2>' + history()));
 });
 app.get('/daftar', (req, res) => res.send(page('Daftar main', '<h1>Daftar main</h1>' + (upcoming().map(court).join('') || empty))));
 app.get('/leaderboard', (req, res) => res.redirect('/'));
