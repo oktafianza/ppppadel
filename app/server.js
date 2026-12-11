@@ -15,6 +15,7 @@ db.exec('CREATE TABLE IF NOT EXISTS players(key TEXT PRIMARY KEY, url TEXT)');
 for (const col of ['mode TEXT', 'roster TEXT']) try { db.exec('ALTER TABLE events ADD COLUMN ' + col); } catch {} // sudah ada
 try { db.exec('ALTER TABLE players ADD COLUMN gender TEXT'); } catch {} // sudah ada
 try { db.exec('ALTER TABLE players ADD COLUMN photo TEXT'); } catch {} // sudah ada
+for (const q of ['events ADD COLUMN draw TEXT', 'matches ADD COLUMN slot INTEGER']) try { db.exec('ALTER TABLE ' + q); } catch {} // sudah ada
 const all = (q, ...p) => db.prepare(q).all(...p);
 const get = (q, ...p) => db.prepare(q).get(...p);
 const run = (q, ...p) => db.prepare(q).run(...p);
@@ -89,6 +90,9 @@ nav button.theme{display:grid;place-items:center;width:40px;height:40px;padding:
 .who{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
 .av{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;object-fit:cover;vertical-align:middle;background:#dcf536;color:#0a1630;font-weight:800;font-size:.85rem;box-shadow:0 0 0 2px #fff}
 @media(max-width:600px){.duo .av{width:22px;height:22px;font-size:.7rem}.duo .who{gap:4px}}
+.rounds .col{margin-bottom:12px}.bracket{display:flex;gap:18px;overflow-x:auto;padding-bottom:8px}.bracket .col{display:flex;flex-direction:column;justify-content:space-around;flex:1 0 210px}
+.col h3{margin:6px 0;font-size:1.1rem}.mc{border:2px solid var(--line);border-radius:12px;padding:8px 12px;margin:6px 0}.mc div{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+.mc form{display:flex;gap:6px;margin-top:6px}.mc input{width:64px;margin:0}
 </style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<button class="theme" type="button" aria-label="Ganti mode terang atau gelap" onclick="const r=document.documentElement,t=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=t;try{localStorage.theme=t}catch{}"><svg class="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg></button></nav><main>${body}</main>
 <dialog id="lb" aria-label="Galeri foto"><div id="track"></div>
 <button type="button" class="lb-x" aria-label="Tutup" onclick="lb.close()">✕</button>
@@ -172,7 +176,7 @@ app.get('/', (req, res) => {
   const [next] = upcoming();
   res.send(page('Beranda', ranking() + '<h2>Jadwal permainan selanjutnya</h2>' + (next ? nextCard(next) : empty) + '<h2>History permainan</h2>' + history()));
 });
-app.get('/daftar', (req, res) => res.send(page('Daftar main', '<h1>Daftar main</h1>' + (upcoming().map(court).join('') || empty))));
+app.get('/daftar', (req, res) => res.send(page('Daftar main', '<h1>Daftar main</h1>' + (upcoming().map(e => court(e) + drawView(e)).join('') || empty))));
 app.get('/leaderboard', (req, res) => res.redirect('/'));
 app.get('/history', (req, res) => res.redirect('/'));
 const eventRank = e => {
@@ -182,7 +186,7 @@ const eventRank = e => {
 app.get('/history/:id', (req, res) => {
   const e = get('SELECT * FROM events WHERE id=?', req.params.id);
   if (!e) return res.sendStatus(404);
-  res.send(page(e.title, `<p><a href="/">Kembali ke beranda</a></p><h1>${esc(e.title)}</h1><p>${when(e.date)}, ${esc(e.place)}</p>${eventRank(e)}<h2>Skor</h2>${matches(e.id)}<h2>Galeri</h2>${gallery(e.id)}`));
+  res.send(page(e.title, `<p><a href="/">Kembali ke beranda</a></p><h1>${esc(e.title)}</h1><p>${when(e.date)}, ${esc(e.place)}</p>${eventRank(e)}${drawView(e)}<h2>Skor</h2>${matches(e.id)}<h2>Galeri</h2>${gallery(e.id)}`));
 });
 
 // ---------- Admin ----------
@@ -268,7 +272,7 @@ admin.get('/event/:id', (req, res) => {
   const u = `/admin/event/${e.id}`;
   res.send(page(e.title, `<p><a href="/admin">Kembali ke admin</a></p><h1>${esc(e.title)}</h1>
 <form method="post" action="${u}/done"><button>${e.done ? 'Kembalikan ke jadwal' : 'Tandai selesai'}</button></form>
-<h2>Input skor</h2><form method="post" action="${u}/match">
+${drawSection(e)}<h2>Input skor manual</h2><form method="post" action="${u}/match">
 ${pick(e)}
 <label>Skor tim A<input type="number" min="0" name="sa" required></label><label>Skor tim B<input type="number" min="0" name="sb" required></label><button>Simpan skor</button></form>
 ${matches(e.id, true)}
@@ -332,5 +336,120 @@ for (const [name, tbl] of [['match', 'matches'], ['photo', 'photos']])
     run(`DELETE FROM ${tbl} WHERE id=?`, row.id);
     res.redirect(`/admin/event/${row.event_id}`);
   });
+// ---------- Generator pertandingan ----------
+// metode lingkaran: setiap peserta bertemu setiap peserta lain tepat sekali
+function circle(n) {
+  const ids = [...Array(n).keys()];
+  if (n % 2) ids.push(-1);
+  return Array.from({ length: ids.length - 1 }, () => {
+    const pairs = ids.slice(0, ids.length / 2).map((x, i) => [x, ids[ids.length - 1 - i]]).filter(p => !p.includes(-1));
+    ids.splice(1, 0, ids.pop());
+    return pairs;
+  });
+}
+function build(format, mode, n, courts) {
+  const team = i => mode === 'fix' ? [2 * i, 2 * i + 1] : [i];
+  const list = [], add = (a, b, r = '') => list.push({ a, b, r });
+  if (format === 'cup') {
+    let order = [0], size = 2 ** Math.ceil(Math.log2(n));
+    while (order.length < size) order = order.flatMap(x => [x, order.length * 2 - 1 - x]);
+    let sides = order.map(i => i < n ? { p: team(i) } : null); // bye untuk unggulan atas
+    while (sides.length > 1) {
+      const left = sides.length, label = { 2: 'Final', 4: 'Semifinal', 8: 'Perempat final' }[left] || `Babak ${left} besar`, next = [];
+      for (let i = 0; i < left; i += 2) {
+        const [a, b] = [sides[i], sides[i + 1]];
+        if (a && b) { add(a, b, label); next.push({ w: list.length - 1 }); } else next.push(a || b);
+      }
+      sides = next;
+    }
+  } else if (mode === 'fix') {
+    circle(n).flat().forEach(([x, y]) => add({ p: team(x) }, { p: team(y) }));
+  } else {
+    // Americano: pasangan berganti, lawan dipilih yang paling jarang ditemui
+    const met = {}, key = (x, y) => Math.min(x, y) + '-' + Math.max(x, y), spare = [];
+    const cost = (x, y) => x.reduce((t, i) => t + y.reduce((u, j) => u + (met[key(i, j)] || 0), 0), 0);
+    const match = (x, pool) => {
+      const best = pool.filter(y => !y.some(i => x.includes(i))).sort((y, z) => cost(x, y) - cost(x, z))[0];
+      if (!best) return false;
+      pool.splice(pool.indexOf(best), 1);
+      x.forEach(i => best.forEach(j => { met[key(i, j)] = (met[key(i, j)] || 0) + 1; }));
+      add({ p: x }, { p: best });
+      return true;
+    };
+    for (const pool of circle(n)) {
+      while (pool.length > 1) match(pool.shift(), pool);
+      spare.push(...pool);
+    }
+    while (spare.length > 1) match(spare.shift(), spare);
+  }
+  // bagi ke sesi dan court tanpa pemain bentrok
+  let pending = [...list], time = 0;
+  while (pending.length) {
+    const used = new Set(), round = pending[0].r;
+    let court = 0; time++;
+    for (const m of pending) {
+      const who = [...(m.a.p || []), ...(m.b.p || [])];
+      if (court < courts && m.r === round && !who.some(i => used.has(i))) { who.forEach(i => used.add(i)); m.time = time; m.court = ++court; }
+    }
+    pending = pending.filter(m => !m.time);
+  }
+  return { format, mode, n, courts, list };
+}
+const modeOf = e => e.mode === 'americano' ? 'americano' : 'fix';
+const drawOf = e => { const d = JSON.parse(e.draw || 'null'); return d && d.mode === modeOf(e) ? d : null; };
+const scoreOf = (e, k) => get('SELECT * FROM matches WHERE event_id=? AND slot=?', e.id, k);
+function playersOf(e, d, side) {
+  if (side.p) return side.p;
+  const row = scoreOf(e, side.w);
+  return row ? playersOf(e, d, row.sa > row.sb ? d.list[side.w].a : d.list[side.w].b) : null;
+}
+function drawView(e, admin) {
+  const d = drawOf(e);
+  if (!d) return '';
+  const names = roster(e);
+  const label = side => {
+    const ids = playersOf(e, d, side);
+    if (!ids) return `Pemenang M${side.w + 1}`;
+    if (ids.every(i => names[i])) return ids.map(i => esc(names[i])).join(' / ');
+    return d.mode === 'fix' ? `Tim ${ids[0] / 2 + 1}` : ids.map(i => esc(names[i] || `Pemain ${i + 1}`)).join(' / ');
+  };
+  const card = (m, k) => {
+    const row = scoreOf(e, k);
+    const ready = [m.a, m.b].every(x => playersOf(e, d, x)?.every(i => names[i]));
+    return `<div class="mc"><small>M${k + 1}, sesi ${m.time}, court ${m.court}</small><div>${label(m.a)}<b>${row ? row.sa : ''}</b></div><div>${label(m.b)}<b>${row ? row.sb : ''}</b></div>` +
+      (admin && !row && ready ? `<form method="post" action="/admin/event/${e.id}/slot/${k}"><input type="number" min="0" name="sa" aria-label="Skor atas" required><input type="number" min="0" name="sb" aria-label="Skor bawah" required><button>Simpan</button></form>` : '') + '</div>';
+  };
+  const groups = {};
+  d.list.forEach((m, k) => (groups[m.r || `Sesi ${m.time}`] ||= []).push(card(m, k)));
+  return `<h2>${d.format === 'cup' ? 'Bagan cup' : 'Jadwal round robin'}</h2><div class="${d.format === 'cup' ? 'bracket' : 'rounds'}">${Object.entries(groups).map(([t, cards]) => `<div class="col"><h3>${t}</h3>${cards.join('')}</div>`).join('')}</div>`;
+}
+function drawSection(e) {
+  const d = drawOf(e), fixed = modeOf(e) === 'fix';
+  const count = d?.n || (fixed ? roster(e).length / 2 : roster(e).length) || 4;
+  return `<h2>Generate pertandingan</h2><form method="post" action="/admin/event/${e.id}/draw">
+<label>Jumlah ${fixed ? 'tim' : 'pemain'}<input type="number" name="n" min="${fixed ? 2 : 4}" max="32" value="${Math.floor(count)}" required></label>
+<label>Jumlah court<input type="number" name="courts" min="1" max="10" value="${d?.courts || 1}" required></label>
+<label>Format<select name="format"><option value="rr">Round robin</option>${fixed ? `<option value="cup"${d?.format === 'cup' ? ' selected' : ''}>Cup (bagan gugur)</option>` : ''}</select></label>
+<button>Generate</button></form>${drawView(e, true)}`;
+}
+admin.post('/event/:id/draw', (req, res) => {
+  const e = get('SELECT * FROM events WHERE id=?', req.params.id);
+  if (!e) return res.sendStatus(404);
+  if (get('SELECT 1 FROM matches WHERE event_id=? AND slot IS NOT NULL', e.id)) return res.status(400).send('Sudah ada skor dari jadwal ini. Hapus dulu skornya sebelum generate ulang. Tekan Back.');
+  const mode = modeOf(e), n = Number(req.body.n), courts = Number(req.body.courts), format = req.body.format === 'cup' && mode === 'fix' ? 'cup' : 'rr';
+  if (!Number.isInteger(n) || n < (mode === 'fix' ? 2 : 4) || n > 32 || !Number.isInteger(courts) || courts < 1 || courts > 10) return res.status(400).send('Jumlah tidak valid. Tekan Back.');
+  run('UPDATE events SET draw=? WHERE id=?', JSON.stringify(build(format, mode, n, courts)), e.id);
+  back(req, res);
+});
+admin.post('/event/:id/slot/:k', (req, res) => {
+  const e = get('SELECT * FROM events WHERE id=?', req.params.id), d = e && drawOf(e), k = Number(req.params.k), m = d?.list[k];
+  if (!m) return res.sendStatus(404);
+  const sa = Number(req.body.sa), sb = Number(req.body.sb), names = roster(e);
+  const sides = [m.a, m.b].map(x => playersOf(e, d, x)?.map(i => names[i]));
+  if (sides.some(x => !x || x.some(n => !n)) || ![sa, sb].every(v => Number.isInteger(v) && v >= 0) || (d.format === 'cup' && sa === sb) || scoreOf(e, k))
+    return res.status(400).send('Skor tidak bisa disimpan. Cup tidak boleh seri. Tekan Back.');
+  run('INSERT INTO matches(event_id,a1,a2,b1,b2,sa,sb,slot) VALUES(?,?,?,?,?,?,?,?)', e.id, ...sides.flat(), sa, sb, k);
+  back(req, res);
+});
 app.use('/admin', admin);
 app.listen(3000, () => console.log('Jalan di port 3000'));
