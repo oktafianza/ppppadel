@@ -3,11 +3,7 @@ services:
     build: ./app
     restart: unless-stopped
     env_file: .env
-    volumes: ["./data:/data"]
-  caddy:
-    image: caddy:2
-    restart: unless-stopped
-    ports: ["80:80", "443:443"]
-    volumes: ["./Caddyfile:/etc/caddy/Caddyfile", "caddy_data:/data"]
+    volumes:
+      - padel_data:/data
 volumes:
-  caddy_data:
+  padel_data:
