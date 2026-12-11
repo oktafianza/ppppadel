@@ -66,14 +66,16 @@ nav button.theme{display:grid;place-items:center;width:40px;height:40px;padding:
 .tabs{display:flex;gap:8px;margin:14px 0}.tabs button{background:#ffffff26;color:#fff}
 .tabs button[aria-pressed=true]{background:var(--ball);color:#0a1630}
 .rank a{color:inherit;text-underline-offset:3px}select{display:block;width:100%;padding:10px;margin:4px 0 12px;font:inherit;border-radius:12px}
+.rank.mini{font-size:.9rem}.mini h2{margin:0;padding:12px 0;font-size:1.5rem}
+.mini td{padding-top:6px;padding-bottom:6px}.mini td:nth-child(1),.mini td:nth-child(2){font-size:1rem}.mini td:last-child{font-size:1.2rem}
 </style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<button class="theme" type="button" aria-label="Ganti mode terang atau gelap" onclick="const r=document.documentElement,t=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=t;try{localStorage.theme=t}catch{}"><svg class="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg></button></nav><main>${body}</main></body></html>`;
 
 const profile = n => get('SELECT url FROM players WHERE key=?', n.toLowerCase())?.url || '';
 const linked = names => names.split(' / ').map(n => profile(n) ? `<a href="${esc(profile(n))}" target="_blank" rel="noopener">${esc(n)}</a>` : esc(n)).join(' / ');
 const roster = e => JSON.parse(e?.roster || '[]');
-function board(team) {
+function board(team, eventId) {
   const P = new Map();
-  for (const m of all(team ? "SELECT m.* FROM matches m JOIN events e ON e.id=m.event_id WHERE e.mode IS NOT 'americano'" : 'SELECT * FROM matches'))
+  for (const m of all(team ? "SELECT m.* FROM matches m JOIN events e ON e.id=m.event_id WHERE e.mode IS NOT 'americano'" : 'SELECT * FROM matches').filter(m => !eventId || m.event_id === eventId))
     for (const [names, f, a] of [[[m.a1, m.a2], m.sa, m.sb], [[m.b1, m.b2], m.sb, m.sa]])
       for (const n of team ? [[...names].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase())).join(' / ')] : names) {
         const k = n.toLowerCase();
@@ -122,10 +124,14 @@ app.get('/', (req, res) => {
 app.get('/daftar', (req, res) => res.send(page('Daftar main', '<h1>Daftar main</h1>' + (upcoming().map(court).join('') || empty))));
 app.get('/leaderboard', (req, res) => res.redirect('/'));
 app.get('/history', (req, res) => res.redirect('/'));
+const eventRank = id => {
+  const rows = board(false, id);
+  return rows.length ? `<section class="rank mini"><h2>Leaderboard game ini</h2>${table(['#', 'Pemain', 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [i + 1, linked(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts]))}</section>` : '';
+};
 app.get('/history/:id', (req, res) => {
   const e = get('SELECT * FROM events WHERE id=?', req.params.id);
   if (!e) return res.sendStatus(404);
-  res.send(page(e.title, `<p><a href="/">Kembali ke beranda</a></p><h1>${esc(e.title)}</h1><p>${when(e.date)}, ${esc(e.place)}</p><h2>Skor</h2>${matches(e.id)}<h2>Galeri</h2>${gallery(e.id)}`));
+  res.send(page(e.title, `<p><a href="/">Kembali ke beranda</a></p><h1>${esc(e.title)}</h1><p>${when(e.date)}, ${esc(e.place)}</p>${eventRank(e.id)}<h2>Skor</h2>${matches(e.id)}<h2>Galeri</h2>${gallery(e.id)}`));
 });
 
 // ---------- Admin ----------
