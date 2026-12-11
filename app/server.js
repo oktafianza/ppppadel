@@ -11,6 +11,8 @@ db.exec(`PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, title TEXT, date TEXT, place TEXT, link TEXT, note TEXT, done INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS matches(id INTEGER PRIMARY KEY, event_id INTEGER REFERENCES events ON DELETE CASCADE, a1 TEXT, a2 TEXT, b1 TEXT, b2 TEXT, sa INTEGER, sb INTEGER);
 CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY, event_id INTEGER REFERENCES events ON DELETE CASCADE, file TEXT);`);
+db.exec('CREATE TABLE IF NOT EXISTS players(key TEXT PRIMARY KEY, url TEXT)');
+for (const col of ['mode TEXT', 'roster TEXT']) try { db.exec('ALTER TABLE events ADD COLUMN ' + col); } catch {} // sudah ada
 const all = (q, ...p) => db.prepare(q).all(...p);
 const get = (q, ...p) => db.prepare(q).get(...p);
 const run = (q, ...p) => db.prepare(q).run(...p);
@@ -63,11 +65,15 @@ nav button.theme{display:grid;place-items:center;width:40px;height:40px;padding:
 @media(min-width:600px){.tiles{grid-template-columns:repeat(3,1fr)}}
 .tabs{display:flex;gap:8px;margin:14px 0}.tabs button{background:#ffffff26;color:#fff}
 .tabs button[aria-pressed=true]{background:var(--ball);color:#0a1630}
+.rank a{color:inherit;text-underline-offset:3px}select{display:block;width:100%;padding:10px;margin:4px 0 12px;font:inherit;border-radius:12px}
 </style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<button class="theme" type="button" aria-label="Ganti mode terang atau gelap" onclick="const r=document.documentElement,t=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=t;try{localStorage.theme=t}catch{}"><svg class="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg></button></nav><main>${body}</main></body></html>`;
 
+const profile = n => get('SELECT url FROM players WHERE key=?', n.toLowerCase())?.url || '';
+const linked = names => names.split(' / ').map(n => profile(n) ? `<a href="${esc(profile(n))}" target="_blank" rel="noopener">${esc(n)}</a>` : esc(n)).join(' / ');
+const roster = e => JSON.parse(e?.roster || '[]');
 function board(team) {
   const P = new Map();
-  for (const m of all('SELECT * FROM matches'))
+  for (const m of all(team ? "SELECT m.* FROM matches m JOIN events e ON e.id=m.event_id WHERE e.mode IS NOT 'americano'" : 'SELECT * FROM matches'))
     for (const [names, f, a] of [[[m.a1, m.a2], m.sa, m.sb], [[m.b1, m.b2], m.sb, m.sa]])
       for (const n of team ? [[...names].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase())).join(' / ')] : names) {
         const k = n.toLowerCase();
@@ -91,7 +97,7 @@ app.use('/uploads', express.static('/data/uploads'));
 
 const rankTable = (team, label) => {
   const rows = board(team);
-  return rows.length ? table(['#', label, 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [i + 1, esc(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts])) : '<p>Belum ada skor. Peringkat muncul setelah pertandingan pertama.</p>';
+  return rows.length ? table(['#', label, 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [i + 1, linked(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts])) : '<p>Belum ada skor. Peringkat muncul setelah pertandingan pertama.</p>';
 };
 const tab = (id, label) => `<button type="button" data-tab="${id}" aria-pressed="${id === 'solo'}" onclick="for(const b of this.parentNode.children){b.setAttribute('aria-pressed',b===this);document.getElementById(b.dataset.tab).hidden=b!==this}">${label}</button>`;
 const ranking = () => `<section class="rank"><h1>Leaderboard</h1><div class="tabs">${tab('solo', 'Individu')}${tab('team', 'Tim')}</div>
@@ -138,17 +144,42 @@ admin.use((req, res, next) => {
   if (req.method === 'POST' && req.headers.origin !== `https://${req.headers.host}`) return res.sendStatus(403);
   next();
 });
+const playerRow = n => `<div><b></b><input name="pn" placeholder="Nama player" value="${esc(n)}"><input type="url" name="pu" placeholder="Link profil Reclub" value="${esc(n ? profile(n) : '')}"></div>`;
 const eventForm = (url, e = {}) => `<form method="post" action="${url}">
 <label>Nama event<input name="title" required value="${esc(e.title)}"></label>
 <label>Tanggal & jam (WIB)<input type="datetime-local" name="date" required value="${esc(e.date)}"></label>
 <label>Lokasi<input name="place" required value="${esc(e.place)}"></label>
-<label>Link Reclub<input type="url" name="link" value="${esc(e.link)}"></label>
-<label>Catatan<textarea name="note">${esc(e.note)}</textarea></label><button>Simpan event</button></form>`;
-const fields = b => ['title', 'date', 'place', 'link', 'note'].map(k => String(b[k] || '').trim());
+<label>Link Reclub game (tempat player daftar)<input type="url" name="link" value="${esc(e.link)}"></label>
+<label>Catatan<textarea name="note">${esc(e.note)}</textarea></label>
+<label>Mode main<select name="mode" id="mode" onchange="relabel()"><option value="fix">Fix partner</option><option value="americano"${e.mode === 'americano' ? ' selected' : ''}>Americano (single player)</option></select></label>
+<div id="rows">${roster(e).map(n => playerRow(n)).join('')}</div>
+<template id="tpl">${playerRow('')}</template>
+<p><button type="button" onclick="addRows()">+ Tambah</button></p><button>Simpan event</button></form>
+<script>
+const rows = document.getElementById('rows'), fix = () => document.getElementById('mode').value === 'fix';
+const add = () => rows.append(document.getElementById('tpl').content.cloneNode(true));
+function relabel() {
+  if (fix() && rows.children.length % 2) add();
+  [...rows.children].forEach((r, i) => r.querySelector('b').textContent = fix() ? 'Tim ' + (Math.floor(i / 2) + 1) + ', pemain ' + (i % 2 + 1) : 'Pemain ' + (i + 1));
+}
+function addRows() { add(); if (fix() && rows.children.length % 2) add(); relabel(); }
+relabel();
+</script>`;
+const fields = b => {
+  const urls = [b.pu ?? []].flat();
+  let names = [b.pn ?? []].flat().map(n => n.replaceAll('/', '-').trim());
+  names.forEach((n, i) => {
+    if (n && /^https?:\/\//.test(urls[i])) run('INSERT INTO players(key,url) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET url=excluded.url', n.toLowerCase(), urls[i].trim());
+  });
+  const mode = b.mode === 'americano' ? 'americano' : 'fix';
+  // fix partner: buang tim yang kosong total, pasangan tetap berurutan
+  names = mode === 'fix' ? names.filter((n, i) => n || names[i ^ 1]) : names.filter(Boolean);
+  return [...['title', 'date', 'place', 'link', 'note'].map(k => String(b[k] || '').trim()), mode, JSON.stringify(names)];
+};
 
 admin.get('/', (req, res) => res.send(page('Admin', '<h1>Admin</h1><h2>Event baru</h2>' + eventForm('/admin/event') + '<h2>Semua event</h2>' +
   all('SELECT * FROM events ORDER BY date DESC').map(e => `<p><a href="/admin/event/${e.id}">${esc(e.title)}</a> (${when(e.date)}) ${e.done ? 'selesai' : 'akan datang'}</p>`).join(''))));
-admin.post('/event', (req, res) => { run('INSERT INTO events(title,date,place,link,note) VALUES(?,?,?,?,?)', ...fields(req.body)); res.redirect('/admin'); });
+admin.post('/event', (req, res) => { run('INSERT INTO events(title,date,place,link,note,mode,roster) VALUES(?,?,?,?,?,?,?)', ...fields(req.body)); res.redirect('/admin'); });
 admin.get('/event/:id', (req, res) => {
   const e = get('SELECT * FROM events WHERE id=?', req.params.id);
   if (!e) return res.sendStatus(404);
@@ -156,17 +187,32 @@ admin.get('/event/:id', (req, res) => {
   res.send(page(e.title, `<p><a href="/admin">Kembali ke admin</a></p><h1>${esc(e.title)}</h1>
 <form method="post" action="${u}/done"><button>${e.done ? 'Kembalikan ke jadwal' : 'Tandai selesai'}</button></form>
 <h2>Input skor</h2><form method="post" action="${u}/match">
-<datalist id="pl">${board().map(p => `<option value="${esc(p.n)}">`).join('')}</datalist>
-${[['a1', 'Tim A, pemain 1'], ['a2', 'Tim A, pemain 2'], ['b1', 'Tim B, pemain 1'], ['b2', 'Tim B, pemain 2']].map(([n, l]) => `<label>${l}<input name="${n}" list="pl" required></label>`).join('')}
+${pick(e)}
 <label>Skor tim A<input type="number" min="0" name="sa" required></label><label>Skor tim B<input type="number" min="0" name="sb" required></label><button>Simpan skor</button></form>
 ${matches(e.id, true)}
 <h2>Upload dokumentasi</h2><form method="post" action="${u}/photo" enctype="multipart/form-data"><input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required><button>Upload foto</button></form>
 ${gallery(e.id, true)}<h2>Ubah event</h2>${eventForm(u, e)}<p>${del(u + '/delete', 'Hapus event ini')}</p>`));
 });
+const teams = e => roster(e).reduce((t, n, i, a) => (i % 2 === 0 && n && a[i + 1] ? [...t, [n, a[i + 1]]] : t), []);
+function pick(e) {
+  if (e.mode === 'fix') {
+    const options = teams(e).map((t, i) => `<option value="${i}">${esc(t.join(' / '))}</option>`).join('');
+    return options ? ['ta', 'tb'].map((n, i) => `<label>Tim ${'AB'[i]}<select name="${n}" required><option value="">Pilih tim</option>${options}</select></label>`).join('')
+      : '<p>Isi dulu daftar tim di bagian Ubah event.</p>';
+  }
+  const names = new Set([...roster(e), ...board().map(p => p.n)]);
+  return `<datalist id="pl">${[...names].map(n => `<option value="${esc(n)}">`).join('')}</datalist>` +
+    [['a1', 'Tim A, pemain 1'], ['a2', 'Tim A, pemain 2'], ['b1', 'Tim B, pemain 1'], ['b2', 'Tim B, pemain 2']].map(([n, l]) => `<label>${l}<input name="${n}" list="pl" required></label>`).join('');
+}
 const back = (req, res) => res.redirect(`/admin/event/${req.params.id}`);
-admin.post('/event/:id', (req, res) => { run('UPDATE events SET title=?,date=?,place=?,link=?,note=? WHERE id=?', ...fields(req.body), req.params.id); back(req, res); });
+admin.post('/event/:id', (req, res) => { run('UPDATE events SET title=?,date=?,place=?,link=?,note=?,mode=?,roster=? WHERE id=?', ...fields(req.body), req.params.id); back(req, res); });
 admin.post('/event/:id/done', (req, res) => { run('UPDATE events SET done=1-done WHERE id=?', req.params.id); back(req, res); });
 admin.post('/event/:id/match', (req, res) => {
+  if (req.body.ta !== undefined) {
+    const list = teams(get('SELECT * FROM events WHERE id=?', req.params.id));
+    [req.body.a1, req.body.a2] = list[req.body.ta] || [];
+    [req.body.b1, req.body.b2] = list[req.body.tb] || [];
+  }
   const names = ['a1', 'a2', 'b1', 'b2'].map(k => String(req.body[k] || '').trim());
   const scores = [Number(req.body.sa), Number(req.body.sb)];
   if (names.some(n => !n) || new Set(names.map(n => n.toLowerCase())).size < 4 || scores.some(s => !Number.isInteger(s) || s < 0))
