@@ -44,7 +44,7 @@ th{font-size:.8rem;text-align:left;padding:8px;border-bottom:3px solid var(--ink
 .rank h1{padding:20px 0 14px;margin:0;border-bottom:3px solid #fff}.rank th{border-color:#fff}.rank td{border-color:#ffffff40}
 .rank td:nth-child(1),.rank td:nth-child(2),.rank td:last-child{font-size:1.25rem;font-stretch:75%;font-weight:750}
 .rank td:last-child{font-size:1.7rem;color:var(--ball);text-align:right}.rank th:last-child{text-align:right}
-.rank tr:nth-child(2) td{background:var(--ball);color:#0a1630}
+.rank tr:has([aria-label="Juara 1"]) td{background:var(--ball);color:#0a1630}
 .event{display:flex;border:3px solid var(--ink);margin-bottom:18px}
 .date{background:var(--ball);color:#0a1630;padding:18px;min-width:96px;text-align:center;font-weight:700}.date b{display:block;font-size:3.5rem;line-height:1;font-stretch:65%}
 .info{padding:16px 20px}.info h3{margin:0;font-size:1.6rem;font-stretch:75%;line-height:1.15}
@@ -116,7 +116,10 @@ function board(team, eventId) {
         if (f > a) { p.w++; p.pts += 3; } else if (f === a) { p.d++; p.pts++; } else p.l++;
         P.set(k, p);
       }
-  return [...P.values()].sort((x, y) => y.pts - x.pts || y.diff - x.diff || x.n.localeCompare(y.n));
+  const sorted = [...P.values()].sort((x, y) => y.pts - x.pts || y.diff - x.diff || x.n.localeCompare(y.n));
+  // poin dan selisih sama = peringkat sama (1, 1, 3)
+  sorted.forEach((p, i) => { const q = sorted[i - 1]; p.r = q && q.pts === p.pts && q.diff === p.diff ? q.r : i; });
+  return sorted;
 }
 const table = (head, rows) => `<div class="scroll"><table><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`;
 const del = (url, label = 'Hapus') => `<form class="inline" method="post" action="${url}" onsubmit="return confirm('Yakin hapus?')"><button>${label}</button></form>`;
@@ -132,7 +135,7 @@ app.use('/uploads', express.static('/data/uploads'));
 const medal = i => i > 2 ? i + 1 : `<svg class="medal" viewBox="0 0 24 32" role="img" aria-label="Juara ${i + 1}"><path d="M3 0h7l5 14H8z" fill="#d93a3a"/><path d="M21 0h-7L9 14h7z" fill="#2f6fe0"/><circle cx="12" cy="21" r="10" fill="${['#ffc61a', '#cfd6e0', '#cd7f32'][i]}" stroke="${['#a87900', '#7d8798', '#7a4617'][i]}" stroke-width="1.5"/><text x="12" y="25.5" text-anchor="middle" font-size="13" font-weight="800" fill="#1b1b1b">${i + 1}</text></svg>`;
 const rankTable = (team, label) => {
   const rows = board(team);
-  return rows.length ? table(['#', label, 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [medal(i), linked(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts])) : '<p>Belum ada skor. Peringkat muncul setelah pertandingan pertama.</p>';
+  return rows.length ? table(['#', label, 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [medal(p.r), linked(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts])) : '<p>Belum ada skor. Peringkat muncul setelah pertandingan pertama.</p>';
 };
 const ranking = () => `<section class="rank"><h1>Leaderboard</h1>
 <div class="duo"><div><h2>Individu</h2>${rankTable(false, 'Pemain')}</div><div><h2>Tim</h2>${rankTable(true, 'Tim')}</div></div>
@@ -158,7 +161,7 @@ app.get('/leaderboard', (req, res) => res.redirect('/'));
 app.get('/history', (req, res) => res.redirect('/'));
 const eventRank = e => {
   const team = e.mode !== 'americano', rows = board(team, e.id);
-  return rows.length ? `<section class="rank mini"><h2>Leaderboard game ini</h2>${table(['#', team ? 'Tim' : 'Pemain', 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [medal(i), linked(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts]))}</section>` : '';
+  return rows.length ? `<section class="rank mini"><h2>Leaderboard game ini</h2>${table(['#', team ? 'Tim' : 'Pemain', 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [medal(p.r), linked(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts]))}</section>` : '';
 };
 app.get('/history/:id', (req, res) => {
   const e = get('SELECT * FROM events WHERE id=?', req.params.id);
