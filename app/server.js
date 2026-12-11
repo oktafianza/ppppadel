@@ -73,6 +73,7 @@ nav button.theme{display:grid;place-items:center;width:40px;height:40px;padding:
 #track img{flex:0 0 100%;min-width:0;height:100%;object-fit:contain;scroll-snap-align:center;scroll-snap-stop:always}
 #lb button{position:absolute;width:44px;height:44px;padding:0;background:#ffffff30;color:#fff;font-size:1.5rem}
 #lb .lb-x{top:14px;right:14px}#lb .lb-prev,#lb .lb-next{top:calc(50% - 22px)}#lb .lb-prev{left:10px}#lb .lb-next{right:10px}
+.medal{display:block;width:26px;height:35px}.mini .medal{width:21px;height:28px}
 </style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<button class="theme" type="button" aria-label="Ganti mode terang atau gelap" onclick="const r=document.documentElement,t=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=t;try{localStorage.theme=t}catch{}"><svg class="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg></button></nav><main>${body}</main>
 <dialog id="lb" aria-label="Galeri foto"><div id="track"></div>
 <button type="button" class="lb-x" aria-label="Tutup" onclick="lb.close()">✕</button>
@@ -122,9 +123,10 @@ app.set('trust proxy', 1);
 app.use(express.urlencoded({ extended: false }));
 app.use('/uploads', express.static('/data/uploads'));
 
+const medal = i => i > 2 ? i + 1 : `<svg class="medal" viewBox="0 0 24 32" role="img" aria-label="Juara ${i + 1}"><path d="M3 0h7l5 14H8z" fill="#d93a3a"/><path d="M21 0h-7L9 14h7z" fill="#2f6fe0"/><circle cx="12" cy="21" r="10" fill="${['#ffc61a', '#cfd6e0', '#cd7f32'][i]}" stroke="${['#a87900', '#7d8798', '#7a4617'][i]}" stroke-width="1.5"/><text x="12" y="25.5" text-anchor="middle" font-size="13" font-weight="800" fill="#1b1b1b">${i + 1}</text></svg>`;
 const rankTable = (team, label) => {
   const rows = board(team);
-  return rows.length ? table(['#', label, 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [i + 1, linked(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts])) : '<p>Belum ada skor. Peringkat muncul setelah pertandingan pertama.</p>';
+  return rows.length ? table(['#', label, 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [medal(i), linked(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts])) : '<p>Belum ada skor. Peringkat muncul setelah pertandingan pertama.</p>';
 };
 const tab = (id, label) => `<button type="button" data-tab="${id}" aria-pressed="${id === 'solo'}" onclick="for(const b of this.parentNode.children){b.setAttribute('aria-pressed',b===this);document.getElementById(b.dataset.tab).hidden=b!==this}">${label}</button>`;
 const ranking = () => `<section class="rank"><h1>Leaderboard</h1><div class="tabs">${tab('solo', 'Individu')}${tab('team', 'Tim')}</div>
@@ -151,7 +153,7 @@ app.get('/leaderboard', (req, res) => res.redirect('/'));
 app.get('/history', (req, res) => res.redirect('/'));
 const eventRank = e => {
   const team = e.mode !== 'americano', rows = board(team, e.id);
-  return rows.length ? `<section class="rank mini"><h2>Leaderboard game ini</h2>${table(['#', team ? 'Tim' : 'Pemain', 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [i + 1, linked(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts]))}</section>` : '';
+  return rows.length ? `<section class="rank mini"><h2>Leaderboard game ini</h2>${table(['#', team ? 'Tim' : 'Pemain', 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [medal(i), linked(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts]))}</section>` : '';
 };
 app.get('/history/:id', (req, res) => {
   const e = get('SELECT * FROM events WHERE id=?', req.params.id);
