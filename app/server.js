@@ -21,29 +21,37 @@ const when = d => new Date(d + '+07:00').toLocaleString('id-ID', { timeZone: 'As
 const page = (title, body) => `<!doctype html><html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} | PPPPadel</title>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<script>let t;try{t=localStorage.theme}catch{}document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')</script>
 <style>
-:root{--ink:#0a1630;--court:#1550c4;--ball:#dcf536;--line:#d5dbe8}
-*{box-sizing:border-box}body{margin:0;font:16px/1.55 Archivo,sans-serif;background:#fff;color:var(--ink)}
+:root{--ink:#0a1630;--court:#1550c4;--ball:#dcf536;--line:#d5dbe8;--bg:#fff;--link:#1550c4;color-scheme:light}
+:root[data-theme=dark]{--ink:#edf1fb;--court:#103a8f;--line:#2b3658;--bg:#0a1020;--link:#8fb4ff;color-scheme:dark}
+nav button{background:none;border:2px solid #fff;color:#fff;padding:4px 10px;font-size:.85rem}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px}
+.tiles a{position:relative;aspect-ratio:1;overflow:hidden;background:#1550c4;color:#fff;text-decoration:none;display:flex;align-items:flex-end;padding:10px}
+.tiles img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tiles span{position:absolute;inset:0;background:linear-gradient(transparent 25%,#06102cf2)}
+.tiles div{position:relative;line-height:1.2}.tiles b{display:block;font-size:1.25rem;font-stretch:75%}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 Archivo,sans-serif;background:var(--bg);color:var(--ink)}
 nav{display:flex;align-items:center;gap:22px;padding:14px max(20px,calc((100% - 820px)/2));background:var(--court);border-bottom:6px solid var(--ball)}
 nav a{color:#fff;text-decoration:none;font-weight:600}nav a:first-child{margin-right:auto;font:900 italic 1.6rem Archivo,sans-serif;font-stretch:125%}
 main{max-width:860px;margin:auto;padding:12px 20px 60px}
-h1,h2{font-stretch:68%;font-weight:850;line-height:1;margin:32px 0 12px}h1{font-size:clamp(2.6rem,10vw,4.5rem)}h2{font-size:2rem}a{color:var(--court)}
+h1,h2{font-stretch:68%;font-weight:850;line-height:1;margin:32px 0 12px}h1{font-size:clamp(2.6rem,10vw,4.5rem)}h2{font-size:2rem}a{color:var(--link)}
 .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th{font-size:.8rem;text-align:left;padding:8px;border-bottom:3px solid var(--ink)}td{padding:12px 8px;border-bottom:1px solid var(--line)}
 .rank{background:var(--court);color:#fff;padding:0 16px 16px;margin-top:20px;border:3px solid #fff;outline:12px solid var(--court)}
 .rank h1{padding:20px 0 14px;margin:0;border-bottom:3px solid #fff}.rank th{border-color:#fff}.rank td{border-color:#ffffff40}
 .rank td:nth-child(1),.rank td:nth-child(2),.rank td:last-child{font-size:1.25rem;font-stretch:75%;font-weight:750}
 .rank td:last-child{font-size:1.7rem;color:var(--ball);text-align:right}.rank th:last-child{text-align:right}
-.rank tr:nth-child(2) td{background:var(--ball);color:var(--ink)}
+.rank tr:nth-child(2) td{background:var(--ball);color:#0a1630}
 .event{display:flex;border:3px solid var(--ink);margin-bottom:18px}
-.date{background:var(--ball);padding:18px;min-width:96px;text-align:center;font-weight:700}.date b{display:block;font-size:3.5rem;line-height:1;font-stretch:65%}
+.date{background:var(--ball);color:#0a1630;padding:18px;min-width:96px;text-align:center;font-weight:700}.date b{display:block;font-size:3.5rem;line-height:1;font-stretch:65%}
 .info{padding:16px 20px}.info h3{margin:0;font-size:1.6rem;font-stretch:75%;line-height:1.15}
-.btn,button{display:inline-block;background:var(--ink);color:#fff;border:0;border-radius:3px;padding:10px 18px;font:700 1rem Archivo,sans-serif;text-decoration:none;cursor:pointer}
-input,textarea{display:block;width:100%;padding:10px;margin:4px 0 12px;font:inherit;border:2px solid var(--line);border-radius:3px}
+.btn,button{display:inline-block;background:var(--ink);color:var(--bg);border:0;border-radius:3px;padding:10px 18px;font:700 1rem Archivo,sans-serif;text-decoration:none;cursor:pointer}
+input,textarea{display:block;width:100%;padding:10px;margin:4px 0 12px;font:inherit;background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:3px}
 .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px}.gal img{width:100%;aspect-ratio:1;object-fit:cover}
-form.inline{display:inline}form.inline button{background:#b3261e;padding:3px 10px}
+form.inline{display:inline}form.inline button{background:#b3261e;color:#fff;padding:3px 10px}
 @media(max-width:600px){.rank :is(th,td):nth-child(n+4):nth-child(-n+6){display:none}.rank :is(th,td){padding-left:4px;padding-right:4px}.event{flex-direction:column}.date b{display:inline;font-size:2rem;margin-right:6px}}
-</style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<a href="/history">History</a></nav><main>${body}</main></body></html>`;
+</style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<button type="button" onclick="const r=document.documentElement,t=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=t;try{localStorage.theme=t}catch{}">Terang / gelap</button></nav><main>${body}</main></body></html>`;
 
 function board() {
   const P = new Map();
@@ -77,18 +85,22 @@ const part = (d, o) => new Date(d + '+07:00').toLocaleString('id-ID', { timeZone
 const court = e => `<section class="event"><div class="date"><b>${part(e.date, { day: 'numeric' })}</b>${part(e.date, { month: 'long' })}</div><div class="info"><h3>${esc(e.title)}</h3><p><b>${when(e.date)}</b><br>${esc(e.place)}</p><p style="white-space:pre-line">${esc(e.note)}</p>${/^https?:\/\//.test(e.link) ? `<a class="btn" href="${esc(e.link)}">Daftar di Reclub</a>` : ''}</div></section>`;
 const empty = '<p>Jadwal belum diumumkan. Cek lagi sebentar lagi.</p>';
 
+const history = () => {
+  const items = all('SELECT *, (SELECT file FROM photos WHERE event_id=events.id ORDER BY id LIMIT 1) AS thumb FROM events WHERE done=1 ORDER BY date DESC');
+  return items.length ? `<div class="tiles">${items.map(e => `<a href="/history/${e.id}">${e.thumb ? `<img loading="lazy" src="/uploads/${e.thumb}" alt="">` : ''}<span></span><div><b>${esc(e.title)}</b>${part(e.date, { dateStyle: 'medium' })}</div></a>`).join('')}</div>` : '<p>Belum ada permainan yang selesai.</p>';
+};
+
 app.get('/', (req, res) => {
   const [next] = upcoming();
-  res.send(page('Beranda', ranking() + '<h2>Jadwal permainan selanjutnya</h2>' + (next ? court(next) : empty)));
+  res.send(page('Beranda', ranking() + '<h2>Jadwal permainan selanjutnya</h2>' + (next ? court(next) : empty) + '<h2>History permainan</h2>' + history()));
 });
 app.get('/daftar', (req, res) => res.send(page('Daftar main', '<h1>Daftar main</h1>' + (upcoming().map(court).join('') || empty))));
 app.get('/leaderboard', (req, res) => res.redirect('/'));
-app.get('/history', (req, res) => res.send(page('History', '<h1>History permainan</h1>' +
-  (all('SELECT * FROM events WHERE done=1 ORDER BY date DESC').map(e => `<p><a href="/history/${e.id}"><b>${esc(e.title)}</b></a><br>${when(e.date)}, ${esc(e.place)}</p>`).join('') || '<p>Belum ada permainan yang selesai.</p>'))));
+app.get('/history', (req, res) => res.redirect('/'));
 app.get('/history/:id', (req, res) => {
   const e = get('SELECT * FROM events WHERE id=?', req.params.id);
   if (!e) return res.sendStatus(404);
-  res.send(page(e.title, `<h1>${esc(e.title)}</h1><p>${when(e.date)}, ${esc(e.place)}</p><h2>Skor</h2>${matches(e.id)}<h2>Galeri</h2>${gallery(e.id)}`));
+  res.send(page(e.title, `<p><a href="/">Kembali ke beranda</a></p><h1>${esc(e.title)}</h1><p>${when(e.date)}, ${esc(e.place)}</p><h2>Skor</h2>${matches(e.id)}<h2>Galeri</h2>${gallery(e.id)}`));
 });
 
 // ---------- Admin ----------
