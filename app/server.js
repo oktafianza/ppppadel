@@ -68,7 +68,32 @@ nav button.theme{display:grid;place-items:center;width:40px;height:40px;padding:
 .rank a{color:inherit;text-underline-offset:3px}select{display:block;width:100%;padding:10px;margin:4px 0 12px;font:inherit;border-radius:12px}
 .rank.mini{font-size:.9rem}.mini h2{margin:0;padding:12px 0;font-size:1.5rem}
 .mini td{padding-top:6px;padding-bottom:6px}.mini td:nth-child(1),.mini td:nth-child(2){font-size:1rem}.mini td:last-child{font-size:1.2rem}
-</style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<button class="theme" type="button" aria-label="Ganti mode terang atau gelap" onclick="const r=document.documentElement,t=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=t;try{localStorage.theme=t}catch{}"><svg class="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg></button></nav><main>${body}</main></body></html>`;
+#lb{width:100%;height:100%;max-width:100%;max-height:100%;padding:0;border:0;background:#000e}
+#track{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+#track img{flex:0 0 100%;min-width:0;height:100%;object-fit:contain;scroll-snap-align:center;scroll-snap-stop:always}
+#lb button{position:absolute;width:44px;height:44px;padding:0;background:#ffffff30;color:#fff;font-size:1.5rem}
+#lb .lb-x{top:14px;right:14px}#lb .lb-prev,#lb .lb-next{top:calc(50% - 22px)}#lb .lb-prev{left:10px}#lb .lb-next{right:10px}
+</style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<button class="theme" type="button" aria-label="Ganti mode terang atau gelap" onclick="const r=document.documentElement,t=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=t;try{localStorage.theme=t}catch{}"><svg class="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg></button></nav><main>${body}</main>
+<dialog id="lb" aria-label="Galeri foto"><div id="track"></div>
+<button type="button" class="lb-x" aria-label="Tutup" onclick="lb.close()">✕</button>
+<button type="button" class="lb-prev" aria-label="Foto sebelumnya" onclick="slide(-1)">‹</button>
+<button type="button" class="lb-next" aria-label="Foto berikutnya" onclick="slide(1)">›</button></dialog>
+<script>
+const lb = document.getElementById('lb'), track = document.getElementById('track');
+const slide = d => track.scrollBy({ left: d * track.clientWidth, behavior: 'smooth' });
+document.addEventListener('click', e => {
+  const a = e.target.closest('.gal a');
+  if (!a) return;
+  e.preventDefault();
+  const links = [...document.querySelectorAll('.gal a')];
+  track.replaceChildren(...links.map(x => { const img = new Image(); img.loading = 'lazy'; img.src = x.href; img.alt = 'Dokumentasi'; return img; }));
+  lb.showModal();
+  track.scrollLeft = links.indexOf(a) * track.clientWidth;
+});
+lb.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); slide(e.key === 'ArrowLeft' ? -1 : 1); }
+});
+</script></body></html>`;
 
 const profile = n => get('SELECT url FROM players WHERE key=?', n.toLowerCase())?.url || '';
 const linked = names => names.split(' / ').map(n => profile(n) ? `<a href="${esc(profile(n))}" target="_blank" rel="noopener">${esc(n)}</a>` : esc(n)).join(' / ');
