@@ -61,13 +61,15 @@ nav button.theme{display:grid;place-items:center;width:40px;height:40px;padding:
 .tiles a.next{background:var(--ball);color:#0a1630;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:8px}
 .next .day{font-size:4rem;font-weight:850;font-stretch:65%;line-height:1}.next em{font-style:normal;font-weight:700;background:#0a1630;color:#fff;border-radius:99px;padding:6px 14px}
 @media(min-width:600px){.tiles{grid-template-columns:repeat(3,1fr)}}
+.tabs{display:flex;gap:8px;margin:14px 0}.tabs button{background:#ffffff26;color:#fff}
+.tabs button[aria-pressed=true]{background:var(--ball);color:#0a1630}
 </style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<button class="theme" type="button" aria-label="Ganti mode terang atau gelap" onclick="const r=document.documentElement,t=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=t;try{localStorage.theme=t}catch{}"><svg class="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg></button></nav><main>${body}</main></body></html>`;
 
-function board() {
+function board(team) {
   const P = new Map();
   for (const m of all('SELECT * FROM matches'))
     for (const [names, f, a] of [[[m.a1, m.a2], m.sa, m.sb], [[m.b1, m.b2], m.sb, m.sa]])
-      for (const n of names) {
+      for (const n of team ? [[...names].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase())).join(' / ')] : names) {
         const k = n.toLowerCase();
         const p = P.get(k) || { n, main: 0, w: 0, d: 0, l: 0, diff: 0, pts: 0 };
         p.main++; p.diff += f - a;
@@ -87,9 +89,14 @@ app.set('trust proxy', 1);
 app.use(express.urlencoded({ extended: false }));
 app.use('/uploads', express.static('/data/uploads'));
 
-const ranking = () => '<section class="rank"><h1>Leaderboard</h1>' +
-  (board().length ? table(['#', 'Pemain', 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], board().map((p, i) => [i + 1, esc(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts])) : '<p>Belum ada skor. Peringkat muncul setelah pertandingan pertama.</p>') +
-  '<p>Menang 3 poin, seri 1. Poin sama diurutkan dari selisih skor.</p></section>';
+const rankTable = (team, label) => {
+  const rows = board(team);
+  return rows.length ? table(['#', label, 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [i + 1, esc(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts])) : '<p>Belum ada skor. Peringkat muncul setelah pertandingan pertama.</p>';
+};
+const tab = (id, label) => `<button type="button" data-tab="${id}" aria-pressed="${id === 'solo'}" onclick="for(const b of this.parentNode.children){b.setAttribute('aria-pressed',b===this);document.getElementById(b.dataset.tab).hidden=b!==this}">${label}</button>`;
+const ranking = () => `<section class="rank"><h1>Leaderboard</h1><div class="tabs">${tab('solo', 'Individu')}${tab('team', 'Tim')}</div>
+<div id="solo">${rankTable(false, 'Pemain')}</div><div id="team" hidden>${rankTable(true, 'Tim')}</div>
+<p>Menang 3 poin, seri 1. Poin sama diurutkan dari selisih skor.</p></section>`;
 const upcoming = () => all('SELECT * FROM events WHERE done=0 ORDER BY date');
 const part = (d, o) => new Date(d + '+07:00').toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', ...o });
 const court = e => `<section class="event"><div class="date"><b>${part(e.date, { day: 'numeric' })}</b>${part(e.date, { month: 'long' })}</div><div class="info"><h3>${esc(e.title)}</h3><p><b>${when(e.date)}</b><br>${esc(e.place)}</p><p style="white-space:pre-line">${esc(e.note)}</p>${/^https?:\/\//.test(e.link) ? `<a class="btn" href="${esc(e.link)}">Daftar di Reclub</a>` : ''}</div></section>`;
