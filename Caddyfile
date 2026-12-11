@@ -1,0 +1,6 @@
+ppppadel.com {
+    reverse_proxy app:3000
+}
+www.ppppadel.com {
+    redir https://ppppadel.com{uri}
+}
