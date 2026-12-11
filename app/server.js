@@ -32,7 +32,7 @@ main{max-width:820px;margin:auto;padding:20px}h1,h2{font-family:'Barlow Condense
 input,textarea{display:block;width:100%;padding:9px;margin:4px 0 10px;font:inherit;border:1px solid #aab6d6;border-radius:6px}
 .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.gal img{width:100%;aspect-ratio:1;object-fit:cover}
 form.inline{display:inline}form.inline button{background:#fbe0e0;padding:3px 12px}
-</style></head><body><nav><a href="/"><b>PPPPadel</b></a><a href="/leaderboard">Leaderboard</a><a href="/history">History</a></nav><main>${body}</main></body></html>`;
+</style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<a href="/history">History</a></nav><main>${body}</main></body></html>`;
 
 function board() {
   const P = new Map();
@@ -58,14 +58,18 @@ app.set('trust proxy', 1);
 app.use(express.urlencoded({ extended: false }));
 app.use('/uploads', express.static('/data/uploads'));
 
+const ranking = () => '<h1>Leaderboard</h1><p>Menang 3 poin, seri 1 poin. Jika poin sama, dilihat selisih skor.</p>' +
+  (board().length ? table(['#', 'Pemain', 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], board().map((p, i) => [i + 1, esc(p.n), p.main, p.w, p.d, p.l, p.diff, `<b>${p.pts}</b>`])) : '<p>Belum ada skor.</p>');
+const upcoming = () => all('SELECT * FROM events WHERE done=0 ORDER BY date');
+const court = e => `<section class="court"><h1>${esc(e.title)}</h1><p><b>${when(e.date)}</b><br>${esc(e.place)}</p><p style="white-space:pre-line">${esc(e.note)}</p>${/^https?:\/\//.test(e.link) ? `<a class="btn" href="${esc(e.link)}">Daftar di Reclub</a>` : ''}</section>`;
+const empty = '<section class="court"><h1>Jadwal belum diumumkan</h1><p>Cek lagi sebentar lagi.</p></section>';
+
 app.get('/', (req, res) => {
-  const [next, ...more] = all('SELECT * FROM events WHERE done=0 ORDER BY date');
-  res.send(page('Next event', next ? `<section class="court"><h1>${esc(next.title)}</h1><p><b>${when(next.date)}</b><br>${esc(next.place)}</p><p style="white-space:pre-line">${esc(next.note)}</p>${/^https?:\/\//.test(next.link) ? `<a class="btn" href="${esc(next.link)}">Gabung di Reclub</a>` : ''}</section>
-  ${more.length ? '<h2>Jadwal berikutnya</h2>' + more.map(e => `<p><b>${esc(e.title)}</b><br>${when(e.date)}, ${esc(e.place)}</p>`).join('') : ''}`
-    : '<section class="court"><h1>Jadwal belum diumumkan</h1><p>Cek lagi sebentar lagi.</p></section>'));
+  const [next] = upcoming();
+  res.send(page('Beranda', ranking() + '<h2>Jadwal permainan selanjutnya</h2>' + (next ? court(next) : empty)));
 });
-app.get('/leaderboard', (req, res) => res.send(page('Leaderboard', '<h1>Leaderboard</h1><p>Menang 3 poin, seri 1 poin. Jika poin sama, dilihat selisih skor.</p>' +
-  table(['#', 'Pemain', 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], board().map((p, i) => [i + 1, esc(p.n), p.main, p.w, p.d, p.l, p.diff, `<b>${p.pts}</b>`])))));
+app.get('/daftar', (req, res) => res.send(page('Daftar main', '<h1>Daftar main</h1>' + (upcoming().map(court).join('<br>') || empty))));
+app.get('/leaderboard', (req, res) => res.redirect('/'));
 app.get('/history', (req, res) => res.send(page('History', '<h1>History permainan</h1>' +
   (all('SELECT * FROM events WHERE done=1 ORDER BY date DESC').map(e => `<p><a href="/history/${e.id}"><b>${esc(e.title)}</b></a><br>${when(e.date)}, ${esc(e.place)}</p>`).join('') || '<p>Belum ada permainan yang selesai.</p>'))));
 app.get('/history/:id', (req, res) => {
