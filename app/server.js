@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY, event_id INTEGER REFER
 db.exec('CREATE TABLE IF NOT EXISTS players(key TEXT PRIMARY KEY, url TEXT)');
 for (const col of ['mode TEXT', 'roster TEXT']) try { db.exec('ALTER TABLE events ADD COLUMN ' + col); } catch {} // sudah ada
 try { db.exec('ALTER TABLE players ADD COLUMN gender TEXT'); } catch {} // sudah ada
+try { db.exec('ALTER TABLE players ADD COLUMN photo TEXT'); } catch {} // sudah ada
 const all = (q, ...p) => db.prepare(q).all(...p);
 const get = (q, ...p) => db.prepare(q).get(...p);
 const run = (q, ...p) => db.prepare(q).run(...p);
@@ -85,6 +86,9 @@ nav button.theme{display:grid;place-items:center;width:40px;height:40px;padding:
 .g{display:flex;gap:8px;margin:0 0 18px}.g button,button.gb{background:var(--line);color:var(--ink);padding:6px 12px}
 .g button[aria-pressed=true],button.gb[aria-pressed=true]{background:var(--ball);color:#0a1630}
 @media(max-width:600px){.duo .rank{padding:0 5px 5px}.duo h2{font-size:1.15rem}}
+.who{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
+.av{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;object-fit:cover;vertical-align:middle;background:#dcf536;color:#0a1630;font-weight:800;font-size:.85rem;box-shadow:0 0 0 2px #fff}
+@media(max-width:600px){.duo .av{width:22px;height:22px;font-size:.7rem}.duo .who{gap:4px}}
 </style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<button class="theme" type="button" aria-label="Ganti mode terang atau gelap" onclick="const r=document.documentElement,t=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=t;try{localStorage.theme=t}catch{}"><svg class="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg></button></nav><main>${body}</main>
 <dialog id="lb" aria-label="Galeri foto"><div id="track"></div>
 <button type="button" class="lb-x" aria-label="Tutup" onclick="lb.close()">✕</button>
@@ -108,7 +112,9 @@ lb.addEventListener('keydown', e => {
 </script></body></html>`;
 
 const profile = n => get('SELECT url FROM players WHERE key=?', n.toLowerCase())?.url || '';
-const linked = names => names.split(' / ').map(n => profile(n) ? `<a href="${esc(profile(n))}" target="_blank" rel="noopener">${esc(n)}</a>` : esc(n)).join(' / ');
+const photoOf = n => get('SELECT photo FROM players WHERE key=?', n.toLowerCase())?.photo;
+const avatar = n => photoOf(n) ? `<img class="av" src="/uploads/${photoOf(n)}" alt="">` : `<span class="av" aria-hidden="true">${esc([...n][0].toUpperCase())}</span>`;
+const linked = names => names.split(' / ').map(n => `<span class="who">${avatar(n)}` + (profile(n) ? `<a href="${esc(profile(n))}" target="_blank" rel="noopener">${esc(n)}</a>` : esc(n)) + '</span>').join(' / ');
 const roster = e => JSON.parse(e?.roster || '[]');
 const rerank = list => {
   list.forEach((p, i) => { const q = list[i - 1]; p.r = q && q.pts === p.pts && q.diff === p.diff ? q.r : i; });
@@ -229,14 +235,31 @@ const fields = b => {
   return [...['title', 'date', 'place', 'link', 'note'].map(k => String(b[k] || '').trim()), mode, JSON.stringify(names)];
 };
 
-admin.get('/players', (req, res) => res.send(page('Pemain', '<p><a href="/admin">Kembali ke admin</a></p><h1>Kelamin pemain</h1>' +
-  table(['Pemain', 'Kelamin'], board().sort((a, b) => a.n.localeCompare(b.n)).map(p => [esc(p.n),
-    `<form method="post" action="/admin/players">${['W', 'P'].map(v => `<button class="gb" name="g" value="${v}" aria-pressed="${gender(p.n) === v}">${v === 'W' ? '♀ Wanita' : '♂ Pria'}</button>`).join(' ')}<input type="hidden" name="n" value="${esc(p.n)}"></form>`])))));
+admin.get('/players', (req, res) => res.send(page('Pemain', '<p><a href="/admin">Kembali ke admin</a></p><h1>Data pemain</h1>' +
+  table(['Pemain', 'Kelamin', 'Foto'], allPlayers().map(p => [avatar(p.n) + ' ' + esc(p.n),
+    `<form method="post" action="/admin/players">${['W', 'P'].map(v => `<button class="gb" name="g" value="${v}" aria-pressed="${gender(p.n) === v}">${v === 'W' ? '♀ Wanita' : '♂ Pria'}</button>`).join(' ')}<input type="hidden" name="n" value="${esc(p.n)}"></form>`,
+    `<form method="post" action="/admin/players/photo" enctype="multipart/form-data"><input type="hidden" name="n" value="${esc(p.n)}"><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-label="Foto ${esc(p.n)}" onchange="shrink(this)"></form>`])) + shrinkScript)));
+// nama dari skor dan dari daftar player event, tanpa duplikat
+const allPlayers = () => [...new Map([...all('SELECT roster FROM events').flatMap(roster).filter(Boolean), ...board().map(p => p.n)].map(n => [n.toLowerCase(), { n }])).values()].sort((a, b) => a.n.localeCompare(b.n));
+// foto dipotong persegi dan diperkecil di browser sebelum diupload
+const shrinkScript = `<script>
+async function shrink(input) {
+  try {
+    const img = await createImageBitmap(input.files[0]), side = Math.min(img.width, img.height), c = document.createElement('canvas');
+    c.width = c.height = 256;
+    c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+    const blob = await new Promise(done => c.toBlob(done, 'image/jpeg', 0.85)), data = new DataTransfer();
+    data.items.add(new File([blob], 'foto.jpg', { type: 'image/jpeg' }));
+    input.files = data.files;
+  } catch {}
+  input.form.submit();
+}
+</script>`;
 admin.post('/players', (req, res) => {
   if (req.body.n && ['W', 'P'].includes(req.body.g)) savePlayer(String(req.body.n), null, req.body.g);
   res.redirect('/admin/players');
 });
-admin.get('/', (req, res) => res.send(page('Admin', '<h1>Admin</h1><p><a href="/admin/players">Atur kelamin pemain</a></p><h2>Event baru</h2>' + eventForm('/admin/event') + '<h2>Semua event</h2>' +
+admin.get('/', (req, res) => res.send(page('Admin', '<h1>Admin</h1><p><a href="/admin/players">Atur kelamin dan foto pemain</a></p><h2>Event baru</h2>' + eventForm('/admin/event') + '<h2>Semua event</h2>' +
   all('SELECT * FROM events ORDER BY date DESC').map(e => `<p><a href="/admin/event/${e.id}">${esc(e.title)}</a> (${when(e.date)}) ${e.done ? 'selesai' : 'akan datang'}</p>`).join(''))));
 admin.post('/event', (req, res) => { run('INSERT INTO events(title,date,place,link,note,mode,roster) VALUES(?,?,?,?,?,?,?)', ...fields(req.body)); res.redirect('/admin'); });
 admin.get('/event/:id', (req, res) => {
@@ -288,6 +311,16 @@ const upload = multer({
 admin.post('/event/:id/photo', upload.array('photos'), (req, res) => {
   for (const f of req.files) run('INSERT INTO photos(event_id,file) VALUES(?,?)', req.params.id, f.filename);
   back(req, res);
+});
+admin.post('/players/photo', upload.single('photo'), (req, res) => {
+  const n = String(req.body.n || '').trim();
+  if (n && req.file) {
+    const old = photoOf(n);
+    savePlayer(n, null, null);
+    run('UPDATE players SET photo=? WHERE key=?', req.file.filename, n.toLowerCase());
+    if (old) fs.rmSync('/data/uploads/' + old, { force: true });
+  }
+  res.redirect('/admin/players');
 });
 const unlink = rows => rows.forEach(p => fs.rmSync('/data/uploads/' + p.file, { force: true }));
 admin.post('/event/:id/delete', (req, res) => { unlink(all('SELECT file FROM photos WHERE event_id=?', req.params.id)); run('DELETE FROM events WHERE id=?', req.params.id); res.redirect('/admin'); });
