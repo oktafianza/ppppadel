@@ -124,14 +124,14 @@ app.get('/', (req, res) => {
 app.get('/daftar', (req, res) => res.send(page('Daftar main', '<h1>Daftar main</h1>' + (upcoming().map(court).join('') || empty))));
 app.get('/leaderboard', (req, res) => res.redirect('/'));
 app.get('/history', (req, res) => res.redirect('/'));
-const eventRank = id => {
-  const rows = board(false, id);
-  return rows.length ? `<section class="rank mini"><h2>Leaderboard game ini</h2>${table(['#', 'Pemain', 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [i + 1, linked(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts]))}</section>` : '';
+const eventRank = e => {
+  const team = e.mode !== 'americano', rows = board(team, e.id);
+  return rows.length ? `<section class="rank mini"><h2>Leaderboard game ini</h2>${table(['#', team ? 'Tim' : 'Pemain', 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [i + 1, linked(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts]))}</section>` : '';
 };
 app.get('/history/:id', (req, res) => {
   const e = get('SELECT * FROM events WHERE id=?', req.params.id);
   if (!e) return res.sendStatus(404);
-  res.send(page(e.title, `<p><a href="/">Kembali ke beranda</a></p><h1>${esc(e.title)}</h1><p>${when(e.date)}, ${esc(e.place)}</p>${eventRank(e.id)}<h2>Skor</h2>${matches(e.id)}<h2>Galeri</h2>${gallery(e.id)}`));
+  res.send(page(e.title, `<p><a href="/">Kembali ke beranda</a></p><h1>${esc(e.title)}</h1><p>${when(e.date)}, ${esc(e.place)}</p>${eventRank(e)}<h2>Skor</h2>${matches(e.id)}<h2>Galeri</h2>${gallery(e.id)}`));
 });
 
 // ---------- Admin ----------
