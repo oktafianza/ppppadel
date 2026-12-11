@@ -20,18 +20,29 @@ const when = d => new Date(d + '+07:00').toLocaleString('id-ID', { timeZone: 'As
 
 const page = (title, body) => `<!doctype html><html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} | PPPPadel</title>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}body{margin:0;font:16px/1.5 Barlow,sans-serif;background:#f3f6fc;color:#0c1b45}
-nav{display:flex;flex-wrap:wrap;gap:18px;padding:14px 20px;background:#0c1b45}nav a{color:#fff;text-decoration:none}
-main{max-width:820px;margin:auto;padding:20px}h1,h2{font-family:'Barlow Condensed',sans-serif;line-height:1.1}h1{font-size:2.6rem}a{color:#1747c9}
-.court{background:#1747c9;color:#fff;border:4px solid #fff;outline:10px solid #1747c9;margin:10px;padding:24px}
-.court h1{margin:0 0 12px;border-bottom:4px solid #fff;padding-bottom:12px}
-.btn,button{display:inline-block;background:#d8f34a;color:#0c1b45;border:0;border-radius:99px;padding:9px 18px;font:600 1rem Barlow,sans-serif;text-decoration:none;cursor:pointer}
-.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;background:#fff}td,th{padding:9px;border-bottom:1px solid #dbe2f1;text-align:left}
-input,textarea{display:block;width:100%;padding:9px;margin:4px 0 10px;font:inherit;border:1px solid #aab6d6;border-radius:6px}
-.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.gal img{width:100%;aspect-ratio:1;object-fit:cover}
-form.inline{display:inline}form.inline button{background:#fbe0e0;padding:3px 12px}
+:root{--ink:#0a1630;--court:#1550c4;--ball:#dcf536;--line:#d5dbe8}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 Archivo,sans-serif;background:#fff;color:var(--ink)}
+nav{display:flex;align-items:center;gap:22px;padding:14px max(20px,calc((100% - 820px)/2));background:var(--court);border-bottom:6px solid var(--ball)}
+nav a{color:#fff;text-decoration:none;font-weight:600}nav a:first-child{margin-right:auto;font:900 italic 1.6rem Archivo,sans-serif;font-stretch:125%}
+main{max-width:860px;margin:auto;padding:12px 20px 60px}
+h1,h2{font-stretch:68%;font-weight:850;line-height:1;margin:32px 0 12px}h1{font-size:clamp(2.6rem,10vw,4.5rem)}h2{font-size:2rem}a{color:var(--court)}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{font-size:.8rem;text-align:left;padding:8px;border-bottom:3px solid var(--ink)}td{padding:12px 8px;border-bottom:1px solid var(--line)}
+.rank{background:var(--court);color:#fff;padding:0 16px 16px;margin-top:20px;border:3px solid #fff;outline:12px solid var(--court)}
+.rank h1{padding:20px 0 14px;margin:0;border-bottom:3px solid #fff}.rank th{border-color:#fff}.rank td{border-color:#ffffff40}
+.rank td:nth-child(1),.rank td:nth-child(2),.rank td:last-child{font-size:1.25rem;font-stretch:75%;font-weight:750}
+.rank td:last-child{font-size:1.7rem;color:var(--ball);text-align:right}.rank th:last-child{text-align:right}
+.rank tr:nth-child(2) td{background:var(--ball);color:var(--ink)}
+.event{display:flex;border:3px solid var(--ink);margin-bottom:18px}
+.date{background:var(--ball);padding:18px;min-width:96px;text-align:center;font-weight:700}.date b{display:block;font-size:3.5rem;line-height:1;font-stretch:65%}
+.info{padding:16px 20px}.info h3{margin:0;font-size:1.6rem;font-stretch:75%;line-height:1.15}
+.btn,button{display:inline-block;background:var(--ink);color:#fff;border:0;border-radius:3px;padding:10px 18px;font:700 1rem Archivo,sans-serif;text-decoration:none;cursor:pointer}
+input,textarea{display:block;width:100%;padding:10px;margin:4px 0 12px;font:inherit;border:2px solid var(--line);border-radius:3px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px}.gal img{width:100%;aspect-ratio:1;object-fit:cover}
+form.inline{display:inline}form.inline button{background:#b3261e;padding:3px 10px}
+@media(max-width:600px){.rank :is(th,td):nth-child(n+4):nth-child(-n+6){display:none}.rank :is(th,td){padding-left:4px;padding-right:4px}.event{flex-direction:column}.date b{display:inline;font-size:2rem;margin-right:6px}}
 </style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<a href="/history">History</a></nav><main>${body}</main></body></html>`;
 
 function board() {
@@ -58,17 +69,19 @@ app.set('trust proxy', 1);
 app.use(express.urlencoded({ extended: false }));
 app.use('/uploads', express.static('/data/uploads'));
 
-const ranking = () => '<h1>Leaderboard</h1><p>Menang 3 poin, seri 1 poin. Jika poin sama, dilihat selisih skor.</p>' +
-  (board().length ? table(['#', 'Pemain', 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], board().map((p, i) => [i + 1, esc(p.n), p.main, p.w, p.d, p.l, p.diff, `<b>${p.pts}</b>`])) : '<p>Belum ada skor.</p>');
+const ranking = () => '<section class="rank"><h1>Leaderboard</h1>' +
+  (board().length ? table(['#', 'Pemain', 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], board().map((p, i) => [i + 1, esc(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts])) : '<p>Belum ada skor. Peringkat muncul setelah pertandingan pertama.</p>') +
+  '<p>Menang 3 poin, seri 1. Poin sama diurutkan dari selisih skor.</p></section>';
 const upcoming = () => all('SELECT * FROM events WHERE done=0 ORDER BY date');
-const court = e => `<section class="court"><h1>${esc(e.title)}</h1><p><b>${when(e.date)}</b><br>${esc(e.place)}</p><p style="white-space:pre-line">${esc(e.note)}</p>${/^https?:\/\//.test(e.link) ? `<a class="btn" href="${esc(e.link)}">Daftar di Reclub</a>` : ''}</section>`;
-const empty = '<section class="court"><h1>Jadwal belum diumumkan</h1><p>Cek lagi sebentar lagi.</p></section>';
+const part = (d, o) => new Date(d + '+07:00').toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', ...o });
+const court = e => `<section class="event"><div class="date"><b>${part(e.date, { day: 'numeric' })}</b>${part(e.date, { month: 'long' })}</div><div class="info"><h3>${esc(e.title)}</h3><p><b>${when(e.date)}</b><br>${esc(e.place)}</p><p style="white-space:pre-line">${esc(e.note)}</p>${/^https?:\/\//.test(e.link) ? `<a class="btn" href="${esc(e.link)}">Daftar di Reclub</a>` : ''}</div></section>`;
+const empty = '<p>Jadwal belum diumumkan. Cek lagi sebentar lagi.</p>';
 
 app.get('/', (req, res) => {
   const [next] = upcoming();
   res.send(page('Beranda', ranking() + '<h2>Jadwal permainan selanjutnya</h2>' + (next ? court(next) : empty)));
 });
-app.get('/daftar', (req, res) => res.send(page('Daftar main', '<h1>Daftar main</h1>' + (upcoming().map(court).join('<br>') || empty))));
+app.get('/daftar', (req, res) => res.send(page('Daftar main', '<h1>Daftar main</h1>' + (upcoming().map(court).join('') || empty))));
 app.get('/leaderboard', (req, res) => res.redirect('/'));
 app.get('/history', (req, res) => res.send(page('History', '<h1>History permainan</h1>' +
   (all('SELECT * FROM events WHERE done=1 ORDER BY date DESC').map(e => `<p><a href="/history/${e.id}"><b>${esc(e.title)}</b></a><br>${when(e.date)}, ${esc(e.place)}</p>`).join('') || '<p>Belum ada permainan yang selesai.</p>'))));
