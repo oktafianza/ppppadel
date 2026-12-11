@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS matches(id INTEGER PRIMARY KEY, event_id INTEGER REFE
 CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY, event_id INTEGER REFERENCES events ON DELETE CASCADE, file TEXT);`);
 db.exec('CREATE TABLE IF NOT EXISTS players(key TEXT PRIMARY KEY, url TEXT)');
 for (const col of ['mode TEXT', 'roster TEXT']) try { db.exec('ALTER TABLE events ADD COLUMN ' + col); } catch {} // sudah ada
+try { db.exec('ALTER TABLE players ADD COLUMN gender TEXT'); } catch {} // sudah ada
 const all = (q, ...p) => db.prepare(q).all(...p);
 const get = (q, ...p) => db.prepare(q).get(...p);
 const run = (q, ...p) => db.prepare(q).run(...p);
@@ -80,6 +81,10 @@ nav button.theme{display:grid;place-items:center;width:40px;height:40px;padding:
 .duo td:nth-child(2){overflow-wrap:anywhere;line-height:1.2}
 @media(max-width:600px){.duo{gap:8px}.duo :is(th,td):nth-child(3),.duo :is(th,td):nth-child(7){display:none}
 .duo td:nth-child(1),.duo td:nth-child(2){font-size:.95rem}.duo td:last-child{font-size:1.15rem}.duo .medal{width:18px;height:24px}}
+.duo{align-items:start;margin-top:20px}.duo .rank{outline:0;margin:0;padding:0 8px 8px;min-width:0}
+.g{display:flex;gap:8px;margin:0 0 18px}.g button,button.gb{background:var(--line);color:var(--ink);padding:6px 12px}
+.g button[aria-pressed=true],button.gb[aria-pressed=true]{background:var(--ball);color:#0a1630}
+@media(max-width:600px){.duo .rank{padding:0 5px 5px}.duo h2{font-size:1.15rem}}
 </style></head><body><nav><a href="/"><b>PPPPadel</b></a>${get('SELECT 1 FROM events WHERE done=0') ? '<a href="/daftar">Daftar main</a>' : ''}<button class="theme" type="button" aria-label="Ganti mode terang atau gelap" onclick="const r=document.documentElement,t=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=t;try{localStorage.theme=t}catch{}"><svg class="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg></button></nav><main>${body}</main>
 <dialog id="lb" aria-label="Galeri foto"><div id="track"></div>
 <button type="button" class="lb-x" aria-label="Tutup" onclick="lb.close()">✕</button>
@@ -105,6 +110,13 @@ lb.addEventListener('keydown', e => {
 const profile = n => get('SELECT url FROM players WHERE key=?', n.toLowerCase())?.url || '';
 const linked = names => names.split(' / ').map(n => profile(n) ? `<a href="${esc(profile(n))}" target="_blank" rel="noopener">${esc(n)}</a>` : esc(n)).join(' / ');
 const roster = e => JSON.parse(e?.roster || '[]');
+const rerank = list => {
+  list.forEach((p, i) => { const q = list[i - 1]; p.r = q && q.pts === p.pts && q.diff === p.diff ? q.r : i; });
+  return list;
+};
+const gender = n => get('SELECT gender FROM players WHERE key=?', n.toLowerCase())?.gender || '';
+const savePlayer = (n, url, g) => run('INSERT INTO players(key,url,gender) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET url=COALESCE(excluded.url,url), gender=COALESCE(excluded.gender,gender)', n.toLowerCase(), url, g);
+const genderPick = g => `<span class="g"><input type="hidden" name="pg" value="${g}">${[['W', '♀ Wanita'], ['P', '♂ Pria']].map(([v, l]) => `<button type="button" aria-pressed="${g === v}" onclick="const s=this.parentNode;s.firstElementChild.value='${v}';for(const b of s.querySelectorAll('button'))b.setAttribute('aria-pressed',b===this)">${l}</button>`).join('')}</span>`;
 function board(team, eventId) {
   const P = new Map();
   for (const m of all(team ? "SELECT m.* FROM matches m JOIN events e ON e.id=m.event_id WHERE e.mode IS NOT 'americano'" : 'SELECT * FROM matches').filter(m => !eventId || m.event_id === eventId))
@@ -118,8 +130,7 @@ function board(team, eventId) {
       }
   const sorted = [...P.values()].sort((x, y) => y.pts - x.pts || y.diff - x.diff || x.n.localeCompare(y.n));
   // poin dan selisih sama = peringkat sama (1, 1, 3)
-  sorted.forEach((p, i) => { const q = sorted[i - 1]; p.r = q && q.pts === p.pts && q.diff === p.diff ? q.r : i; });
-  return sorted;
+  return rerank(sorted);
 }
 const table = (head, rows) => `<div class="scroll"><table><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`;
 const del = (url, label = 'Hapus') => `<form class="inline" method="post" action="${url}" onsubmit="return confirm('Yakin hapus?')"><button>${label}</button></form>`;
@@ -133,13 +144,12 @@ app.use(express.urlencoded({ extended: false }));
 app.use('/uploads', express.static('/data/uploads'));
 
 const medal = i => i > 2 ? i + 1 : `<svg class="medal" viewBox="0 0 24 32" role="img" aria-label="Juara ${i + 1}"><path d="M3 0h7l5 14H8z" fill="#d93a3a"/><path d="M21 0h-7L9 14h7z" fill="#2f6fe0"/><circle cx="12" cy="21" r="10" fill="${['#ffc61a', '#cfd6e0', '#cd7f32'][i]}" stroke="${['#a87900', '#7d8798', '#7a4617'][i]}" stroke-width="1.5"/><text x="12" y="25.5" text-anchor="middle" font-size="13" font-weight="800" fill="#1b1b1b">${i + 1}</text></svg>`;
-const rankTable = (team, label) => {
-  const rows = board(team);
-  return rows.length ? table(['#', label, 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map((p, i) => [medal(p.r), linked(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts])) : '<p>Belum ada skor. Peringkat muncul setelah pertandingan pertama.</p>';
+const genderCard = (g, title) => {
+  const rows = rerank(board().filter(p => gender(p.n) === g));
+  return `<section class="rank"><h2>${title}</h2>${rows.length ? table(['#', 'Pemain', 'Main', 'M', 'S', 'K', 'Selisih', 'Poin'], rows.map(p => [medal(p.r), linked(p.n), p.main, p.w, p.d, p.l, p.diff, p.pts])) : '<p>Belum ada skor.</p>'}</section>`;
 };
-const ranking = () => `<section class="rank"><h1>Leaderboard</h1>
-<div class="duo"><div><h2>Individu</h2>${rankTable(false, 'Pemain')}</div><div><h2>Tim</h2>${rankTable(true, 'Tim')}</div></div>
-<p>Menang 3 poin, seri 1. Poin sama diurutkan dari selisih skor.</p></section>`;
+const ranking = () => `<div class="duo">${genderCard('W', 'Woman Leaderboard')}${genderCard('P', 'Man Leaderboard')}</div>
+<p>Menang 3 poin, seri 1. Poin sama diurutkan dari selisih skor.</p>`;
 const upcoming = () => all('SELECT * FROM events WHERE done=0 ORDER BY date');
 const part = (d, o) => new Date(d + '+07:00').toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', ...o });
 const court = e => `<section class="event"><div class="date"><b>${part(e.date, { day: 'numeric' })}</b>${part(e.date, { month: 'long' })}</div><div class="info"><h3>${esc(e.title)}</h3><p><b>${when(e.date)}</b><br>${esc(e.place)}</p><p style="white-space:pre-line">${esc(e.note)}</p>${/^https?:\/\//.test(e.link) ? `<a class="btn" href="${esc(e.link)}">Daftar di Reclub</a>` : ''}</div></section>`;
@@ -185,7 +195,7 @@ admin.use((req, res, next) => {
   if (req.method === 'POST' && req.headers.origin !== `https://${req.headers.host}`) return res.sendStatus(403);
   next();
 });
-const playerRow = n => `<div><b></b><input name="pn" placeholder="Nama player" value="${esc(n)}"><input type="url" name="pu" placeholder="Link profil Reclub" value="${esc(n ? profile(n) : '')}"></div>`;
+const playerRow = n => `<div><b></b><input name="pn" placeholder="Nama player" value="${esc(n)}"><input type="url" name="pu" placeholder="Link profil Reclub" value="${esc(n ? profile(n) : '')}">${genderPick(n ? gender(n) : '')}</div>`;
 const eventForm = (url, e = {}) => `<form method="post" action="${url}">
 <label>Nama event<input name="title" required value="${esc(e.title)}"></label>
 <label>Tanggal & jam (WIB)<input type="datetime-local" name="date" required value="${esc(e.date)}"></label>
@@ -210,7 +220,8 @@ const fields = b => {
   const urls = [b.pu ?? []].flat();
   let names = [b.pn ?? []].flat().map(n => n.replaceAll('/', '-').trim());
   names.forEach((n, i) => {
-    if (n && /^https?:\/\//.test(urls[i])) run('INSERT INTO players(key,url) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET url=excluded.url', n.toLowerCase(), urls[i].trim());
+    const url = /^https?:\/\//.test(urls[i]) ? urls[i].trim() : null, g = [b.pg ?? []].flat()[i];
+    if (n) savePlayer(n, url, g === 'W' || g === 'P' ? g : null);
   });
   const mode = b.mode === 'americano' ? 'americano' : 'fix';
   // fix partner: buang tim yang kosong total, pasangan tetap berurutan
@@ -218,7 +229,14 @@ const fields = b => {
   return [...['title', 'date', 'place', 'link', 'note'].map(k => String(b[k] || '').trim()), mode, JSON.stringify(names)];
 };
 
-admin.get('/', (req, res) => res.send(page('Admin', '<h1>Admin</h1><h2>Event baru</h2>' + eventForm('/admin/event') + '<h2>Semua event</h2>' +
+admin.get('/players', (req, res) => res.send(page('Pemain', '<p><a href="/admin">Kembali ke admin</a></p><h1>Kelamin pemain</h1>' +
+  table(['Pemain', 'Kelamin'], board().sort((a, b) => a.n.localeCompare(b.n)).map(p => [esc(p.n),
+    `<form method="post" action="/admin/players">${['W', 'P'].map(v => `<button class="gb" name="g" value="${v}" aria-pressed="${gender(p.n) === v}">${v === 'W' ? '♀ Wanita' : '♂ Pria'}</button>`).join(' ')}<input type="hidden" name="n" value="${esc(p.n)}"></form>`])))));
+admin.post('/players', (req, res) => {
+  if (req.body.n && ['W', 'P'].includes(req.body.g)) savePlayer(String(req.body.n), null, req.body.g);
+  res.redirect('/admin/players');
+});
+admin.get('/', (req, res) => res.send(page('Admin', '<h1>Admin</h1><p><a href="/admin/players">Atur kelamin pemain</a></p><h2>Event baru</h2>' + eventForm('/admin/event') + '<h2>Semua event</h2>' +
   all('SELECT * FROM events ORDER BY date DESC').map(e => `<p><a href="/admin/event/${e.id}">${esc(e.title)}</a> (${when(e.date)}) ${e.done ? 'selesai' : 'akan datang'}</p>`).join(''))));
 admin.post('/event', (req, res) => { run('INSERT INTO events(title,date,place,link,note,mode,roster) VALUES(?,?,?,?,?,?,?)', ...fields(req.body)); res.redirect('/admin'); });
 admin.get('/event/:id', (req, res) => {
